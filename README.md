@@ -1,0 +1,75 @@
+# Ressourcenmonitor (desktop_monitor.py)
+
+Ein kleines, randloses Panel für den Windows-11-Desktop, das die Auslastung des PCs live anzeigt. Das Fenster liegt immer **hinter** allen anderen Fenstern und wirkt dadurch wie ein Teil des Desktop-Hintergrunds.
+
+## Angezeigte Werte
+
+- **CPU:** Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz
+- **CPU-Temperatur:** rechts neben der Überschrift „CPU“, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
+- **GPU:** Auslastung, Grafikspeicher (VRAM), bei NVIDIA zusätzlich Temperatur und Leistung
+- **Arbeitsspeicher (RAM):** belegt / gesamt und Prozent
+- **Laufwerke:** Belegung jedes festen Laufwerks (C:, D:, …) sowie Lese- und Schreibrate
+- **Netzwerk:** Download und Upload pro Sekunde
+- **Laufzeit:** Zeit seit dem letzten Systemstart
+
+## Voraussetzungen
+
+- Windows 10 oder 11
+- Python 3.8 oder neuer (https://www.python.org, bei der Installation "Add to PATH" anhaken)
+- Für GPU-Werte: NVIDIA-Treiber mit `nvidia-smi` (optional). Ohne NVIDIA werden die Windows-Leistungsindikatoren genutzt.
+- Für die CPU-Temperatur (optional): [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) im Hintergrund laufen lassen. Windows selbst liefert die CPU-Temperatur nicht zuverlässig. Ohne LibreHardwareMonitor wird die ACPI-Thermalzone versucht; das klappt nur mit Admin-Rechten und ist oft ungenau. Gibt es keine Quelle, wird keine Temperatur angezeigt.
+
+## Installation
+
+Im Projektordner ausführen:
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+Benötigte Fremdpakete stehen in `requirements.txt`:
+
+| Paket   | Version | Zweck                                   |
+|---------|---------|-----------------------------------------|
+| psutil  | 7.2.2   | Auslesen von CPU, RAM, Datenträgern, Netzwerk und Laufzeit |
+
+Alle übrigen Module (`tkinter`, `ctypes`, `subprocess`, `threading`, …) gehören zur Python-Standardbibliothek und müssen nicht installiert werden.
+
+## Starten
+
+```powershell
+pythonw desktop_monitor.py
+```
+
+`pythonw` startet ohne Konsolenfenster. Mit `python desktop_monitor.py` läuft das Programm mit Konsole, was zum Testen nützlich ist.
+
+### Autostart einrichten
+
+```powershell
+python desktop_monitor.py --autostart
+```
+
+Legt die Datei `desktop_monitor.bat` im Autostart-Ordner an. Zum Entfernen diese Datei einfach löschen.
+
+## Bedienung
+
+- **Linke Maustaste gedrückt halten und ziehen:** Panel verschieben
+- **Rechtsklick:** Menü mit dem Eintrag "Beenden"
+
+## Anpassen
+
+Alle Einstellungen stehen im Dictionary `CONFIG` am Anfang von `desktop_monitor.py`, zum Beispiel:
+
+- `corner`: Ecke des Bildschirms (`top-left`, `top-right`, `bottom-left`, `bottom-right`)
+- `update_ms`: Aktualisierungsintervall in Millisekunden
+- `alpha`: Deckkraft des Panels
+- `gpu_backend`: `auto`, `nvidia`, `windows` oder `off`
+- Farben und Schriftarten
+
+## Funktionsweise
+
+1. Beim Start werden die DPI-Einstellungen gesetzt, das Fenster aufgebaut und hinter alle anderen Fenster gelegt.
+2. Jede Sekunde werden die Messwerte über `psutil` gesammelt und das Panel neu gezeichnet.
+3. Die GPU-Werte kommen aus einem dauerhaft laufenden Hilfsprozess (`nvidia-smi` oder PowerShell), damit nicht jede Sekunde ein neuer Prozess gestartet werden muss.

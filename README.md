@@ -1,6 +1,8 @@
 # Ressourcenmonitor (desktop_monitor.py)
 
-Ein kleines, randloses Panel für den Windows-11-Desktop, das die Auslastung des PCs live anzeigt. Das Fenster liegt immer **hinter** allen anderen Fenstern und wirkt dadurch wie ein Teil des Desktop-Hintergrunds.
+Ein kleines, randloses Panel für den Desktop, das die Auslastung des Rechners live anzeigt. Unter Windows liegt das Fenster immer **hinter** allen anderen Fenstern und wirkt dadurch wie ein Teil des Desktop-Hintergrunds.
+
+Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschränkungen (siehe [macOS](#macos)).
 
 ## Angezeigte Werte
 
@@ -14,8 +16,8 @@ Ein kleines, randloses Panel für den Windows-11-Desktop, das die Auslastung des
 
 ## Voraussetzungen
 
-- Windows 10 oder 11
-- Python 3.8 oder neuer (https://www.python.org, bei der Installation "Add to PATH" anhaken)
+- Windows 10 oder 11, oder macOS
+- Python 3.8 oder neuer (https://www.python.org, unter Windows bei der Installation "Add to PATH" anhaken)
 - Für GPU-Werte: NVIDIA-Treiber mit `nvidia-smi` (optional). Ohne NVIDIA werden die Windows-Leistungsindikatoren genutzt.
 - Für die CPU-Temperatur (optional): [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) im Hintergrund laufen lassen. Windows selbst liefert die CPU-Temperatur nicht zuverlässig. Ohne LibreHardwareMonitor wird die ACPI-Thermalzone versucht; das klappt nur mit Admin-Rechten und ist oft ungenau. Gibt es keine Quelle, wird keine Temperatur angezeigt.
 
@@ -23,9 +25,19 @@ Ein kleines, randloses Panel für den Windows-11-Desktop, das die Auslastung des
 
 Im Projektordner ausführen:
 
+Windows (PowerShell):
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+macOS (Terminal):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
@@ -45,18 +57,35 @@ pythonw desktop_monitor.py
 
 `pythonw` startet ohne Konsolenfenster. Mit `python desktop_monitor.py` läuft das Programm mit Konsole, was zum Testen nützlich ist.
 
+Unter macOS:
+
+```bash
+python3 desktop_monitor.py
+```
+
 ### Autostart einrichten
 
 ```powershell
 python desktop_monitor.py --autostart
 ```
 
-Legt die Datei `desktop_monitor.bat` im Autostart-Ordner an. Zum Entfernen diese Datei einfach löschen.
+Legt die Datei `desktop_monitor.bat` im Autostart-Ordner an. Zum Entfernen diese Datei einfach löschen. (Nur Windows.)
 
 ## Bedienung
 
 - **Linke Maustaste gedrückt halten und ziehen:** Panel verschieben
 - **Rechtsklick:** Menü mit dem Eintrag "Beenden"
+
+## macOS
+
+Das Programm startet unter macOS und zeigt CPU (gesamt, je Kern, Takt), Arbeitsspeicher, Laufwerke, Datenträger-I/O, Netzwerk und Laufzeit an. Einige Funktionen gibt es dort aber nicht:
+
+- **Fenster liegt nicht hinter anderen Fenstern:** Das Panel verhält sich wie ein normales Fenster ohne Rahmen.
+- **Keine GPU-Anzeige:** `nvidia-smi` und die Windows-Leistungsindikatoren gibt es unter macOS nicht. Der GPU-Abschnitt wird ausgeblendet.
+- **Keine CPU-Temperatur:** psutil kann unter macOS keine Temperatursensoren lesen.
+- **Laufwerksliste:** Neben dem eigentlichen Laufwerk erscheinen auch die APFS-Systemvolumes (`/System/Volumes/…`) und eingebundene Disk-Images (`/Volumes/…`).
+- **Kein Autostart:** `--autostart` funktioniert nur unter Windows.
+- Statt Segoe UI und Consolas verwendet Tk die Standardschriften des Systems.
 
 ## Anpassen
 

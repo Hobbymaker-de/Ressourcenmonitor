@@ -138,6 +138,14 @@ Alle Einstellungen stehen im Dictionary `CONFIG` am Anfang von `desktop_monitor.
 
 Der Ressourcenmonitor steht unter der [MIT-Lizenz](LICENSE): Nutzen, ändern und weitergeben ist erlaubt, solange der Lizenztext dabei bleibt. Die Nutzung erfolgt ohne Gewähr.
 
-Die Lizenzen der verwendeten Software (WireViewPro2-Python, psutil, pyserial) stehen in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+Verwendete Software anderer Autoren:
+
+| Software | Lizenz | Verwendung |
+|----------|--------|------------|
+| [WireViewPro2-Python](https://github.com/ElmorLabs-ThermalGrizzly/WireViewPro2-Python) | MIT | Vorlage für das Protokoll des WireView Pro II |
+| [psutil](https://github.com/giampaolo/psutil) | BSD-3-Clause | Systemwerte auslesen |
+| [pyserial](https://github.com/pyserial/pyserial) | BSD-3-Clause | WireView Pro II über USB auslesen |
+
+Die Lizenztexte stehen in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt). Das ZIP für Windows enthält zusätzlich Python und dessen Bibliotheken; deren Lizenztexte liegen dort im Ordner `LICENSES`.
 
 Dies ist ein unabhängiges Projekt ohne Verbindung zu Thermal Grizzly oder ElmorLabs.

@@ -7,7 +7,7 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 ## Angezeigte Werte
 
 - **CPU:** Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz
-- **CPU-Temperatur:** rechts neben der Überschrift „CPU“, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
+- **CPU-Temperatur:** in der Zeile „Gesamt“ direkt hinter dem Prozentwert, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
 - **GPU:** Auslastung, Grafikspeicher (VRAM), bei NVIDIA zusätzlich Temperatur und Leistung
 - **Arbeitsspeicher (RAM):** belegt / gesamt und Prozent
 - **Laufwerke:** Belegung jedes festen Laufwerks (C:, D:, …) sowie Lese- und Schreibrate

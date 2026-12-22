@@ -614,6 +614,24 @@ class Panel:
                                 fill=CONFIG["fg"], font=CONFIG["font_value"])
         self.y += 17
 
+    def _label_segments(self, label: str, segments: list) -> None:
+        """
+        Wie _label_value, aber der Wert besteht aus mehreren Teilen mit eigener
+        Farbe: segments = [(text, farbe), …] von links nach rechts. Gezeichnet
+        wird von rechts nach links, jeder Teil links neben den vorherigen.
+        """
+        self.canvas.create_text(self.PAD, self.y, text=label, anchor="nw",
+                                fill=CONFIG["fg_dim"], font=CONFIG["font_label"])
+        x = self.w - self.PAD
+        for text, color in reversed(segments):
+            if not text:
+                continue
+            item = self.canvas.create_text(x, self.y, text=text, anchor="ne",
+                                           fill=color or CONFIG["fg"],
+                                           font=CONFIG["font_value"])
+            x = self.canvas.bbox(item)[0]
+        self.y += 17
+
     def _bar(self, percent: float, x0=None, x1=None, height=None, advance=True) -> None:
         """Fortschrittsbalken; Farbe hängt von der Auslastung ab."""
         x0 = self.PAD if x0 is None else x0
@@ -709,11 +727,14 @@ class Panel:
         # CPU
         freq = f"  {d['cpu_freq'] / 1000:.2f} GHz" if d["cpu_freq"] else ""
         temp = d["cpu_temp"]
-        if temp is not None:
-            self._title("CPU", f"{temp:.0f} °C", temp_color(temp))
-        else:
-            self._title("CPU")
-        self._label_value("Gesamt", f"{d['cpu_total']:5.1f} %{freq}")
+        self._title("CPU")
+        # Temperatur direkt hinter dem Prozentwert, farbig nach temp_color()
+        self._label_segments("Gesamt", [
+            (f"{d['cpu_total']:5.1f} %", None),
+            (f"  {temp:.0f} °C" if temp is not None else "",
+             temp_color(temp) if temp is not None else None),
+            (freq, None),
+        ])
         self._bar(d["cpu_total"])
         self._history_graph(d["cpu_history"])
         self._core_grid(d["cpu_cores"])

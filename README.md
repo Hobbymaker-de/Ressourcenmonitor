@@ -6,6 +6,8 @@ Unterstützt den **Thermal Grizzly WireView Pro II**: Leistung, Strom je Ader un
 
 Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschränkungen (siehe [macOS](#macos)).
 
+<img src="docs/screenshot.png" width="340" alt="Panel mit CPU, GPU, WireView Pro II, Arbeitsspeicher, Laufwerken, Netzwerk und Laufzeit">
+
 ## Angezeigte Werte
 
 - **CPU:** Name des Prozessors, Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz

@@ -9,6 +9,7 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 - **CPU:** Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz
 - **CPU-Temperatur:** in der Zeile „Gesamt“ direkt hinter dem Prozentwert, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
 - **GPU:** Auslastung, Grafikspeicher (VRAM), bei NVIDIA zusätzlich Temperatur und Leistung
+- **WireView Pro II** (falls angeschlossen): Leistung, Strom und Spannung am Stromstecker der Grafikkarte, Strom je Ader (gelb ab 8,5 A / rot ab 9,5 A), Temperaturen und Warnungen des Geräts
 - **Arbeitsspeicher (RAM):** belegt / gesamt und Prozent
 - **Laufwerke:** Belegung jedes festen Laufwerks (C:, D:, …) sowie Lese- und Schreibrate
 - **Netzwerk:** Download und Upload pro Sekunde
@@ -19,6 +20,7 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 - Windows 10 oder 11, oder macOS
 - Python 3.8 oder neuer (https://www.python.org, unter Windows bei der Installation "Add to PATH" anhaken)
 - Für GPU-Werte: NVIDIA-Treiber mit `nvidia-smi` (optional). Ohne NVIDIA werden die Windows-Leistungsindikatoren genutzt.
+- Für die WireView-Anzeige (optional): Thermal Grizzly WireView Pro II, per USB angeschlossen. Die Originalsoftware muss nicht laufen, darf aber gleichzeitig laufen. Das Gerät wird nur ausgelesen, seine Einstellungen bleiben unverändert.
 - Für die CPU-Temperatur (optional): [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) im Hintergrund laufen lassen. Windows selbst liefert die CPU-Temperatur nicht zuverlässig. Ohne LibreHardwareMonitor wird die ACPI-Thermalzone versucht; das klappt nur mit Admin-Rechten und ist oft ungenau. Gibt es keine Quelle, wird keine Temperatur angezeigt.
 
 ## Installation
@@ -46,6 +48,7 @@ Benötigte Fremdpakete stehen in `requirements.txt`:
 | Paket   | Version | Zweck                                   |
 |---------|---------|-----------------------------------------|
 | psutil  | 7.2.2   | Auslesen von CPU, RAM, Datenträgern, Netzwerk und Laufzeit |
+| pyserial | 3.5    | Auslesen des WireView Pro II über USB (ohne das Paket entfällt nur diese Anzeige) |
 
 Alle übrigen Module (`tkinter`, `ctypes`, `subprocess`, `threading`, …) gehören zur Python-Standardbibliothek und müssen nicht installiert werden.
 
@@ -95,6 +98,8 @@ Alle Einstellungen stehen im Dictionary `CONFIG` am Anfang von `desktop_monitor.
 - `update_ms`: Aktualisierungsintervall in Millisekunden
 - `alpha`: Deckkraft des Panels
 - `gpu_backend`: `auto`, `nvidia`, `windows` oder `off`
+- `wireview`: `auto`, `off` oder ein fester Anschluss wie `COM3`
+- `wireview_pin_warn_a`, `wireview_pin_crit_a`: Schwellen für den Strom je Ader in Ampere
 - Farben und Schriftarten
 
 ## Funktionsweise

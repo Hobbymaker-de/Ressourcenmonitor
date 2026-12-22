@@ -14,6 +14,7 @@ Was macht das Programm?
       • Belegung jedes festen Laufwerks (C:, D:, …)
       • Datenträger-I/O (Lesen/Schreiben pro Sekunde)
       • GPU: Auslastung, Grafikspeicher (VRAM), bei NVIDIA auch Temperatur + Leistung
+      • WireView Pro II (falls angeschlossen): Leistung, Strom je Ader, Temperaturen
       • Netzwerk (Download/Upload pro Sekunde)
       • Laufzeit seit dem letzten Start
 
@@ -32,6 +33,7 @@ Bedienung:
 Voraussetzungen:
     • Python 3.8+  (https://www.python.org, beim Installieren "Add to PATH" anhaken)
     • psutil:      pip install psutil
+    • pyserial:    pip install pyserial   (nur für den WireView, sonst entbehrlich)
 
 Starten:
     pythonw desktop_monitor.py              (ohne Konsolenfenster)
@@ -42,18 +44,26 @@ import base64
 import ctypes
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
 from collections import deque
+from contextlib import contextmanager
 
 try:
     import psutil
 except ImportError:
     print("Das Paket 'psutil' fehlt. Bitte installieren mit:  pip install psutil")
     sys.exit(1)
+
+try:
+    import serial
+    from serial.tools import list_ports
+except ImportError:
+    serial = None       # ohne pyserial gibt es nur keine WireView-Anzeige
 
 
 # =============================================================================
@@ -81,6 +91,15 @@ CONFIG = {
     "cpu_temp_interval_s": 2,
     "temp_warn_at": 70,         # ab hier gelb (°C)
     "temp_crit_at": 85,         # ab hier rot (°C)
+
+    # WireView Pro II (Messadapter am Stromstecker der Grafikkarte)
+    #   "auto" -> automatisch suchen; ohne Gerät wird nichts angezeigt
+    #   "COM3" -> fester Anschluss
+    #   "off"  -> keine WireView-Anzeige
+    "wireview": "auto",
+    "wireview_interval_s": 1,
+    "wireview_pin_warn_a": 8.5,  # Strom je Ader: ab hier gelb (A)
+    "wireview_pin_crit_a": 9.5,  # ab hier rot (A), Nennstrom je Kontakt bei 12V-2x6
 
     # Farben
     "bg": "#12161c",            # Hintergrund
@@ -487,6 +506,159 @@ def temp_color(celsius: float) -> str:
 
 
 # =============================================================================
+# WIREVIEW PRO II (Messadapter am 12V-2x6-Stecker der Grafikkarte)
+# =============================================================================
+# Das Gerät meldet sich per USB als serieller Anschluss. Auf ein Befehlsbyte
+# antwortet es mit einem Datenblock fester Länge. Es werden nur Lesebefehle
+# gesendet, die Einstellungen des Geräts bleiben unverändert.
+# Protokoll nach dem Beispiel des Herstellers (MIT-Lizenz):
+#   https://github.com/ElmorLabs-ThermalGrizzly/WireViewPro2-Python
+#
+# Der Anschluss wird für jede Abfrage nur kurz geöffnet und dabei über dieselbe
+# systemweite Sperre geschützt wie in der Originalsoftware. Deshalb können beide
+# Programme gleichzeitig laufen.
+WV_USB_ID = (0x0483, 0x5740)
+WV_VENDOR_ID = 0xEF
+WV_PRODUCT_IDS = (0x05, 0x06)       # Pro II, Pro II Noctua Edition
+WV_CMD_VENDOR = 0x01
+WV_CMD_SENSORS = 0x04
+# 4x Temperatur, Vdd, Lüfter % | 6x (mV, mA, mW) | Summen, Netzteilklasse, Fehlerbits
+WV_SENSORS = struct.Struct("<4hHBx" + "hxxII" * 6 + "IIHBxHH")
+WV_PSU_WATTS = {0: 600, 1: 450, 2: 300, 3: 150}
+WV_FAULTS = ("Übertemperatur Chip", "Übertemperatur Fühler", "Überstrom gesamt",
+             "Überstrom Einzelader", "Überlast", "Ungleiche Stromverteilung")
+WV_LOCK_NAME = r"Global\Access_USB_Sensors"
+WV_RETRY_S = 5                      # Wartezeit, wenn kein Gerät antwortet
+
+
+@contextmanager
+def wireview_lock():
+    """Systemweite Sperre der Originalsoftware (nur Windows)."""
+    if not IS_WINDOWS:
+        yield
+        return
+    k32 = ctypes.WinDLL("kernel32")
+    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    k32.WaitForSingleObject.restype = ctypes.c_uint32
+    k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
+
+    handle = k32.CreateMutexW(None, False, WV_LOCK_NAME)
+    if not handle:
+        raise OSError("USB-Sperre nicht verfügbar")
+    try:
+        # 0 = erhalten, 0x80 = Vorbesitzer wurde beendet, ohne freizugeben
+        if k32.WaitForSingleObject(handle, 2000) not in (0, 0x80):
+            raise OSError("WireView ist durch ein anderes Programm belegt")
+        try:
+            yield
+        finally:
+            k32.ReleaseMutex(handle)
+    finally:
+        k32.CloseHandle(handle)
+
+
+class WireViewMonitor:
+    """
+    Liest den WireView im Hintergrund. snapshot() liefert
+        None         -> noch nie ein Gerät gefunden (Abschnitt ausblenden)
+        {}           -> Gerät war da, antwortet aber nicht mehr
+        {"power": …} -> aktuelle Messwerte
+    """
+
+    def __init__(self) -> None:
+        self._data = None
+        self._port = None
+        self._stop = threading.Event()
+        if CONFIG["wireview"] != "off" and serial is not None:
+            threading.Thread(target=self._reader, daemon=True).start()
+
+    # ---------- Lese-Thread ----------
+    def _reader(self) -> None:
+        wait = 0
+        while not self._stop.wait(wait):
+            try:
+                if self._port is None:
+                    self._port = self._find_port()
+                raw = self._query(self._port, WV_CMD_SENSORS, WV_SENSORS.size)
+                self._data = self._parse(raw)       # Zuweisung ist atomar -> kein Lock nötig
+                wait = CONFIG["wireview_interval_s"]
+            except Exception:                       # abgezogen, belegt, unvollständige Antwort
+                self._port = None
+                if self._data is not None:
+                    self._data = {}
+                wait = WV_RETRY_S
+
+    def _find_port(self) -> str:
+        """Sucht den Anschluss, an dem wirklich ein WireView antwortet."""
+        wanted = CONFIG["wireview"]
+        if wanted == "auto":
+            ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == WV_USB_ID]
+        else:
+            ports = [wanted]
+        for port in ports:
+            try:
+                vendor, product, _firmware = self._query(port, WV_CMD_VENDOR, 3)
+            except OSError:
+                continue
+            if vendor == WV_VENDOR_ID and product in WV_PRODUCT_IDS:
+                return port
+        raise OSError("Kein WireView gefunden")
+
+    @staticmethod
+    def _query(port: str, command: int, size: int) -> bytes:
+        """Sendet ein Befehlsbyte und liest die Antwort mit fester Länge."""
+        with wireview_lock():
+            con = serial.Serial(baudrate=115200, timeout=1, write_timeout=1)
+            # RTS/DTR aus, sonst schickt das Gerät zusätzlich seinen Begrüßungstext
+            con.port, con.rts, con.dtr = port, False, False
+            try:
+                con.open()
+                con.reset_input_buffer()
+                con.write(bytes([command]))
+                data = con.read(size)
+            finally:
+                con.close()
+        if len(data) != size:
+            raise OSError("Unvollständige Antwort")
+        return data
+
+    @staticmethod
+    def _parse(raw: bytes) -> dict:
+        v = WV_SENSORS.unpack(raw)
+        power, current, voltage, psu, active, logged = v[24:]
+        # Nicht angeschlossene Fühler melden unplausible Werte -> None
+        temps = [t / 10 if -400 < t < 1500 else None for t in v[:4]]
+        return {
+            "power": power / 1000,
+            "current": current / 1000,
+            "voltage": voltage / 1000,
+            "pins": [ma / 1000 for ma in v[7:24:3]],    # Strom je Ader in A
+            "temps": temps,                             # Eingang, Ausgang, Fühler 1, Fühler 2
+            "psu_watts": WV_PSU_WATTS.get(psu),
+            "faults": [n for i, n in enumerate(WV_FAULTS) if active >> i & 1],
+            "faults_old": [n for i, n in enumerate(WV_FAULTS) if (logged & ~active) >> i & 1],
+        }
+
+    # ---------- Schnittstelle für die GUI ----------
+    def snapshot(self):
+        return self._data
+
+    def stop(self) -> None:
+        self._stop.set()
+
+
+def pin_color(ampere: float) -> str:
+    """Grün / gelb / rot passend zum Strom einer einzelnen Ader."""
+    if ampere >= CONFIG["wireview_pin_crit_a"]:
+        return CONFIG["crit"]
+    if ampere >= CONFIG["wireview_pin_warn_a"]:
+        return CONFIG["warn"]
+    return CONFIG["ok"]
+
+
+# =============================================================================
 # DATENSAMMLUNG
 # =============================================================================
 class Collector:
@@ -507,6 +679,7 @@ class Collector:
         self.drives = self._find_fixed_drives()
         self.gpu = GpuMonitor()
         self.cpu_temp = CpuTempMonitor()
+        self.wireview = WireViewMonitor()
 
     @staticmethod
     def _find_fixed_drives() -> list:
@@ -572,6 +745,7 @@ class Collector:
             "net_up": up_rate,
             "gpu_active": self.gpu.backend is not None,
             "gpus": self.gpu.snapshot(),
+            "wireview": self.wireview.snapshot(),
             "uptime": time.time() - psutil.boot_time(),
         }
 
@@ -718,6 +892,49 @@ class Panel:
             if extras:
                 self._label_value("Temp / Leistung", "  ".join(extras))
 
+    def _pin_grid(self, pins: list) -> None:
+        """Pro Ader ein senkrechter Balken (voll = Grenzwert), darunter der Strom in A."""
+        gap, h = 6, 24
+        bar_w = (self.w - 2 * self.PAD - gap * (len(pins) - 1)) / len(pins)
+        for i, ampere in enumerate(pins):
+            x = self.PAD + i * (bar_w + gap)
+            bottom = self.y + h
+            self.canvas.create_rectangle(x, self.y, x + bar_w, bottom,
+                                         fill=CONFIG["bar_bg"], width=0)
+            top = bottom - h * min(ampere / CONFIG["wireview_pin_crit_a"], 1)
+            self.canvas.create_rectangle(x, top, x + bar_w, bottom,
+                                         fill=pin_color(ampere), width=0)
+            self.canvas.create_text(x + bar_w / 2, bottom + 2, text=f"{ampere:.1f}", anchor="n",
+                                    fill=CONFIG["fg"], font=CONFIG["font_value"])
+        self.y += h + 19
+
+    def _draw_wireview(self, wv: dict) -> None:
+        """WireView-Abschnitt: Leistung, Strom je Ader, Temperaturen, Warnungen."""
+        self._title("WireView")
+        if not wv:
+            self._label_value("Keine Verbindung zum Gerät", "")
+            return
+        limit = wv["psu_watts"]
+        self._label_value(f"Leistung (max. {limit} W)" if limit else "Leistung",
+                          f"{wv['power']:.1f} W")
+        if limit:
+            self._bar(100 * wv["power"] / limit)
+        self._label_value("Strom / Spannung", f"{wv['current']:.1f} A  {wv['voltage']:.2f} V")
+        self._label_value("Strom je Ader (A)", "")
+        self._pin_grid(wv["pins"])
+
+        t = wv["temps"]
+        for label, pair in (("Temp Eingang / Ausgang", t[:2]), ("Temp Fühler 1 / 2", t[2:])):
+            if any(c is not None for c in pair):
+                self._label_segments(label, [
+                    ("  –" if c is None else f"  {c:.0f} °C", None if c is None else temp_color(c))
+                    for c in pair
+                ])
+        for name in wv["faults"]:
+            self._label_segments("Warnung", [(name, CONFIG["crit"])])
+        for name in wv["faults_old"]:
+            self._label_segments("Früher", [(name, CONFIG["warn"])])
+
     # ---------- Gesamtlayout ----------
     def draw(self, d: dict) -> int:
         """Zeichnet alles neu und gibt die benötigte Höhe zurück."""
@@ -743,6 +960,11 @@ class Panel:
         # GPU (nur wenn eine Datenquelle gefunden wurde)
         if d["gpu_active"]:
             self._draw_gpus(d["gpus"])
+            self._separator()
+
+        # WireView (nur wenn ein Gerät gefunden wurde)
+        if d["wireview"] is not None:
+            self._draw_wireview(d["wireview"])
             self._separator()
 
         # RAM
@@ -856,6 +1078,7 @@ class App:
         """Beenden: erst den GPU-Hilfsprozess stoppen, dann das Fenster schließen."""
         self.collector.gpu.stop()
         self.collector.cpu_temp.stop()
+        self.collector.wireview.stop()
         self.root.destroy()
 
     def run(self) -> None:
@@ -864,6 +1087,7 @@ class App:
         finally:
             self.collector.gpu.stop()   # auch bei unerwartetem Ende aufräumen
             self.collector.cpu_temp.stop()
+            self.collector.wireview.stop()
 
 
 if __name__ == "__main__":

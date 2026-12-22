@@ -937,8 +937,7 @@ class Panel:
             self._label_value("Keine Verbindung zum Gerät", "")
             return
         limit = wv["psu_watts"]
-        self._label_value(f"Leistung (max. {limit} W)" if limit else "Leistung",
-                          f"{wv['power']:.1f} W")
+        self._label_value("Leistung", f"{wv['power']:.1f} W")
         if limit:
             self._bar(100 * wv["power"] / limit)
         self._label_value("Strom / Spannung", f"{wv['current']:.1f} A  {wv['voltage']:.2f} V")

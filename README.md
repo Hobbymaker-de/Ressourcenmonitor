@@ -25,7 +25,11 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 - Für die WireView-Anzeige (optional): Thermal Grizzly WireView Pro II, per USB angeschlossen. Die Originalsoftware muss nicht laufen, darf aber gleichzeitig laufen. Das Gerät wird nur ausgelesen, seine Einstellungen bleiben unverändert.
 - Für die CPU-Temperatur (optional): [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) bis Version 0.9.4 im Hintergrund laufen lassen (neuere Versionen stellen die Werte nicht mehr per WMI bereit). Windows selbst liefert die CPU-Temperatur nicht zuverlässig. Ohne LibreHardwareMonitor wird die ACPI-Thermalzone versucht; das klappt nur mit Admin-Rechten und ist oft ungenau. Gibt es keine Quelle, wird keine Temperatur angezeigt.
 
-## Installation
+## Download (Windows, ohne Python)
+
+Die fertige Version für Windows 10/11 (64 Bit) gibt es unter [Releases](https://github.com/Hobbymaker-de/Ressourcenmonitor/releases/latest): ZIP herunterladen, vollständig entpacken und `desktop_monitor.exe` starten. Die EXE ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen.
+
+## Installation (mit Python)
 
 Im Projektordner ausführen:
 
@@ -129,3 +133,11 @@ Alle Einstellungen stehen im Dictionary `CONFIG` am Anfang von `desktop_monitor.
 2. Jede Sekunde werden die Messwerte über `psutil` gesammelt und das Panel neu gezeichnet.
 3. Die GPU-Werte kommen aus einem dauerhaft laufenden Hilfsprozess (`nvidia-smi` oder PowerShell), damit nicht jede Sekunde ein neuer Prozess gestartet werden muss.
 4. Der WireView Pro II wird jede Sekunde über USB (serieller Anschluss) abgefragt, ausschließlich mit Lesebefehlen.
+
+## Lizenz
+
+Der Ressourcenmonitor steht unter der [MIT-Lizenz](LICENSE): Nutzen, ändern und weitergeben ist erlaubt, solange der Lizenztext dabei bleibt. Die Nutzung erfolgt ohne Gewähr.
+
+Die Lizenzen der verwendeten Software (WireViewPro2-Python, psutil, pyserial) stehen in [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt).
+
+Dies ist ein unabhängiges Projekt ohne Verbindung zu Thermal Grizzly oder ElmorLabs.

@@ -43,6 +43,7 @@ Starten:
 import base64
 import ctypes
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -658,6 +659,25 @@ def pin_color(ampere: float) -> str:
     return CONFIG["ok"]
 
 
+def cpu_name() -> str:
+    """Kurzer Prozessorname, z. B. "Core Ultra 9 285K"; "Gesamt", wenn unbekannt."""
+    try:
+        if IS_WINDOWS:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+                name = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+        else:
+            name = subprocess.check_output(["sysctl", "-n", "machdep.cpu.brand_string"],
+                                           text=True, stderr=subprocess.DEVNULL, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return "Gesamt"
+    # Beiwerk entfernen, damit der Name neben die Messwerte passt
+    name = re.sub(r"\((R|TM)\)|@.*|\b(Intel|AMD|CPU|Processor|\d+-Core|\d+th Gen)\b|with Radeon.*",
+                  " ", name, flags=re.IGNORECASE)
+    return " ".join(name.split())[:22] or "Gesamt"
+
+
 # =============================================================================
 # DATENSAMMLUNG
 # =============================================================================
@@ -677,6 +697,7 @@ class Collector:
         self.last_net = psutil.net_io_counters()
         self.last_disk = psutil.disk_io_counters()
         self.drives = self._find_fixed_drives()
+        self.cpu_name = cpu_name()      # ändert sich nicht, einmal lesen genügt
         self.gpu = GpuMonitor()
         self.cpu_temp = CpuTempMonitor()
         self.wireview = WireViewMonitor()
@@ -730,6 +751,7 @@ class Collector:
         self.last_net = net
 
         return {
+            "cpu_name": self.cpu_name,
             "cpu_total": cpu_total,
             "cpu_cores": per_core,
             "cpu_freq": freq.current if freq else None,
@@ -946,7 +968,7 @@ class Panel:
         temp = d["cpu_temp"]
         self._title("CPU")
         # Temperatur direkt hinter dem Prozentwert, farbig nach temp_color()
-        self._label_segments("Gesamt", [
+        self._label_segments(d["cpu_name"], [
             (f"{d['cpu_total']:5.1f} %", None),
             (f"  {temp:.0f} °C" if temp is not None else "",
              temp_color(temp) if temp is not None else None),

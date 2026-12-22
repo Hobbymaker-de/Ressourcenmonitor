@@ -6,8 +6,8 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 
 ## Angezeigte Werte
 
-- **CPU:** Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz
-- **CPU-Temperatur:** in der Zeile „Gesamt“ direkt hinter dem Prozentwert, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
+- **CPU:** Name des Prozessors, Gesamtauslastung (Balken + Verlaufsgraph der letzten 60 s) und Auslastung je Kern, optional mit Taktfrequenz
+- **CPU-Temperatur:** in der Zeile mit dem Prozessornamen direkt hinter dem Prozentwert, farbig (grün / gelb ab 70 °C / rot ab 85 °C)
 - **GPU:** Auslastung, Grafikspeicher (VRAM), bei NVIDIA zusätzlich Temperatur und Leistung
 - **WireView Pro II** (falls angeschlossen): Leistung, Strom und Spannung am Stromstecker der Grafikkarte, Strom je Ader (gelb ab 8,5 A / rot ab 9,5 A), Temperaturen und Warnungen des Geräts
 - **Arbeitsspeicher (RAM):** belegt / gesamt und Prozent

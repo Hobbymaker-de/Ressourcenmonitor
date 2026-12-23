@@ -5,7 +5,7 @@
 ## Deutsch
 
 **App:** Ressourcenmonitor
-**Anbieter:** Hobbymaker-de
+**Anbieter:** Hobbymaker.de
 **Stand:** 23. Dezember 2026
 
 ### Kurzfassung
@@ -57,7 +57,7 @@ Fragen zum Datenschutz: [GitHub Issues](https://github.com/Hobbymaker-de/Ressour
 ## English
 
 **App:** Ressourcenmonitor
-**Publisher:** Hobbymaker-de
+**Publisher:** Hobbymaker.de
 **Last updated:** December 23, 2026
 
 ### Summary

@@ -507,24 +507,31 @@ def temp_color(celsius: float) -> str:
 
 
 # =============================================================================
-# WIREVIEW PRO II (Messadapter am 12V-2x6-Stecker der Grafikkarte)
+# WIREVIEW PRO II / WIREVIEW II (Messadapter am 12V-2x6-Stecker der Grafikkarte)
 # =============================================================================
 # Das Gerät meldet sich per USB als serieller Anschluss. Auf ein Befehlsbyte
 # antwortet es mit einem Datenblock fester Länge. Es werden nur Lesebefehle
 # gesendet, die Einstellungen des Geräts bleiben unverändert.
 # Protokoll nach dem Beispiel des Herstellers (MIT-Lizenz):
 #   https://github.com/ElmorLabs-ThermalGrizzly/WireViewPro2-Python
+# Datenformate des WireView II nach:
+#   https://github.com/ElmorLabs-ThermalGrizzly/WireViewDeviceLib
 #
 # Der Anschluss wird für jede Abfrage nur kurz geöffnet und dabei über dieselbe
 # systemweite Sperre geschützt wie in der Originalsoftware. Deshalb können beide
 # Programme gleichzeitig laufen.
 WV_USB_ID = (0x0483, 0x5740)
 WV_VENDOR_ID = 0xEF
-WV_PRODUCT_IDS = (0x05, 0x06)       # Pro II, Pro II Noctua Edition
+# Pro II, Pro II Noctua Edition, WireView II, WireView II Phanteks Edition
+WV_PRODUCT_IDS = (0x05, 0x06, 0x07, 0x08)
 WV_CMD_VENDOR = 0x01
 WV_CMD_SENSORS = 0x04
-# 4x Temperatur, Vdd, Lüfter % | 6x (mV, mA, mW) | Summen, Netzteilklasse, Fehlerbits
-WV_SENSORS = struct.Struct("<4hHBx" + "hxxII" * 6 + "IIHBxHH")
+# Der Sensorblock beginnt mit den Temperaturen und endet immer gleich:
+# 6x (mV, mA, mW) | Summen, Netzteilklasse, Fehlerbits
+WV_READINGS = struct.Struct("<" + "hxxII" * 6 + "IIHBxHH")
+# Länge des Sensorblocks -> Anzahl der Temperaturfühler. Je nach Modell und Firmware:
+# 100 = Pro II, 104 = WireView II, 96 = WireView II ohne Lüfterwerte (Phanteks)
+WV_BLOCK_TEMPS = {100: 4, 104: 2, 96: 2}
 WV_PSU_WATTS = {0: 600, 1: 450, 2: 300, 3: 150}
 WV_FAULTS = ("Übertemperatur Chip", "Übertemperatur Fühler", "Überstrom gesamt",
              "Überstrom Einzelader", "Überlast", "Ungleiche Stromverteilung")
@@ -539,15 +546,23 @@ def wireview_lock():
         yield
         return
     k32 = ctypes.WinDLL("kernel32")
-    k32.CreateMutexW.restype = ctypes.c_void_p
+    k32.CreateMutexW.restype = k32.OpenMutexW.restype = ctypes.c_void_p
     k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+    k32.OpenMutexW.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p]
     k32.WaitForSingleObject.restype = ctypes.c_uint32
     k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     k32.ReleaseMutex.argtypes = k32.CloseHandle.argtypes = [ctypes.c_void_p]
 
     handle = k32.CreateMutexW(None, False, WV_LOCK_NAME)
     if not handle:
-        raise OSError("USB-Sperre nicht verfügbar")
+        # Ein Programm mit Admin-Rechten hat die Sperre angelegt. Dann ist kein
+        # Vollzugriff erlaubt, Warten (SYNCHRONIZE) aber meistens schon.
+        handle = k32.OpenMutexW(0x00100000, False, WV_LOCK_NAME)
+    if not handle:
+        # Ganz ohne Zugriff geht es auch ohne Sperre: Windows lässt ohnehin nur
+        # ein Programm gleichzeitig an den Anschluss.
+        yield
+        return
     try:
         # 0 = erhalten, 0x80 = Vorbesitzer wurde beendet, ohne freizugeben
         if k32.WaitForSingleObject(handle, 2000) not in (0, 0x80):
@@ -571,6 +586,7 @@ class WireViewMonitor:
     def __init__(self) -> None:
         self._data = None
         self._port = None
+        self._size = 0          # Länge des Sensorblocks, wird beim Suchen ermittelt
         self._stop = threading.Event()
         if CONFIG["wireview"] != "off" and serial is not None:
             threading.Thread(target=self._reader, daemon=True).start()
@@ -582,7 +598,7 @@ class WireViewMonitor:
             try:
                 if self._port is None:
                     self._port = self._find_port()
-                raw = self._query(self._port, WV_CMD_SENSORS, WV_SENSORS.size)
+                raw = self._query(self._port, WV_CMD_SENSORS, self._size)
                 self._data = self._parse(raw)       # Zuweisung ist atomar -> kein Lock nötig
                 wait = CONFIG["wireview_interval_s"]
             except Exception:                       # abgezogen, belegt, unvollständige Antwort
@@ -601,15 +617,20 @@ class WireViewMonitor:
         for port in ports:
             try:
                 vendor, product, _firmware = self._query(port, WV_CMD_VENDOR, 3)
+                if vendor != WV_VENDOR_ID or product not in WV_PRODUCT_IDS:
+                    continue
+                # Einmal mehr anfordern, als kommen kann: So zeigt sich die Blocklänge
+                size = len(self._query(port, WV_CMD_SENSORS, 128, exact=False))
             except OSError:
                 continue
-            if vendor == WV_VENDOR_ID and product in WV_PRODUCT_IDS:
+            if size in WV_BLOCK_TEMPS:
+                self._size = size
                 return port
         raise OSError("Kein WireView gefunden")
 
     @staticmethod
-    def _query(port: str, command: int, size: int) -> bytes:
-        """Sendet ein Befehlsbyte und liest die Antwort mit fester Länge."""
+    def _query(port: str, command: int, size: int, exact: bool = True) -> bytes:
+        """Sendet ein Befehlsbyte und liest die Antwort (exact=False: höchstens size Bytes)."""
         with wireview_lock():
             con = serial.Serial(baudrate=115200, timeout=1, write_timeout=1)
             # RTS/DTR aus, sonst schickt das Gerät zusätzlich seinen Begrüßungstext
@@ -621,21 +642,23 @@ class WireViewMonitor:
                 data = con.read(size)
             finally:
                 con.close()
-        if len(data) != size:
+        if exact and len(data) != size:
             raise OSError("Unvollständige Antwort")
         return data
 
     @staticmethod
     def _parse(raw: bytes) -> dict:
-        v = WV_SENSORS.unpack(raw)
-        power, current, voltage, psu, active, logged = v[24:]
+        v = WV_READINGS.unpack(raw[-WV_READINGS.size:])
+        power, current, voltage, psu, active, logged = v[18:]
+        count = WV_BLOCK_TEMPS[len(raw)]
         # Nicht angeschlossene Fühler melden unplausible Werte -> None
-        temps = [t / 10 if -400 < t < 1500 else None for t in v[:4]]
+        temps = [t / 10 if -400 < t < 1500 else None for t in struct.unpack_from(f"<{count}h", raw)]
+        temps += [None] * (4 - count)
         return {
             "power": power / 1000,
             "current": current / 1000,
             "voltage": voltage / 1000,
-            "pins": [ma / 1000 for ma in v[7:24:3]],    # Strom je Ader in A
+            "pins": [ma / 1000 for ma in v[1:18:3]],    # Strom je Ader in A
             "temps": temps,                             # Eingang, Ausgang, Fühler 1, Fühler 2
             "psu_watts": WV_PSU_WATTS.get(psu),
             "faults": [n for i, n in enumerate(WV_FAULTS) if active >> i & 1],

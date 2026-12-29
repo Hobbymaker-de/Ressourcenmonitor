@@ -11,7 +11,7 @@
   <Identity
     Name="Hobbymaker.de.RessourcenmonitormitWireView"
     Publisher="CN=426428B8-E290-4E64-8405-9F833EB43C35"
-    Version="1.0.1.0"
+    Version="1.0.2.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

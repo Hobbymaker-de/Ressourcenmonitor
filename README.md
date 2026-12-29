@@ -24,7 +24,7 @@ Geschrieben für Windows 10/11, läuft aber auch unter macOS, dort mit Einschrä
 - Windows 10 oder 11, oder macOS
 - Python 3.8 oder neuer (https://www.python.org, unter Windows bei der Installation "Add to PATH" anhaken)
 - Für GPU-Werte: NVIDIA-Treiber mit `nvidia-smi` (optional). Ohne NVIDIA werden die Windows-Leistungsindikatoren genutzt.
-- Für die WireView-Anzeige (optional): Thermal Grizzly WireView Pro II, per USB angeschlossen. Die Originalsoftware muss nicht laufen, darf aber gleichzeitig laufen. Das Gerät wird nur ausgelesen, seine Einstellungen bleiben unverändert.
+- Für die WireView-Anzeige (optional): Thermal Grizzly WireView Pro II, per USB angeschlossen. Die Originalsoftware muss weder installiert sein noch laufen, darf aber gleichzeitig laufen. Ein eigener Treiber ist nicht nötig, Windows 10/11 bringt ihn mit. Das Gerät wird nur ausgelesen, seine Einstellungen bleiben unverändert.
 - Für die CPU-Temperatur (optional): [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) bis Version 0.9.4 im Hintergrund laufen lassen (neuere Versionen stellen die Werte nicht mehr per WMI bereit). Windows selbst liefert die CPU-Temperatur nicht zuverlässig. Ohne LibreHardwareMonitor wird die ACPI-Thermalzone versucht; das klappt nur mit Admin-Rechten und ist oft ungenau. Gibt es keine Quelle, wird keine Temperatur angezeigt.
 
 ## Download (Windows, ohne Python)
@@ -91,7 +91,7 @@ Legt die Datei `desktop_monitor.bat` im Autostart-Ordner an. Zum Entfernen diese
 
 Der [Thermal Grizzly WireView Pro II](https://www.thermal-grizzly.com) sitzt zwischen Netzteilkabel und Grafikkarte und misst dort den Strom jeder einzelnen Ader. So fällt eine ungleiche Verteilung auf, bevor ein Kontakt zu heiß wird.
 
-**Einrichten:** Gerät per USB anschließen, `pyserial` installieren (in `requirements.txt` enthalten) und das Panel starten. Der Anschluss wird automatisch gefunden. Ohne Gerät bleibt der Abschnitt ausgeblendet.
+**Einrichten:** Gerät per USB anschließen und das Panel starten. Das fertige Windows-Programm enthält alles Nötige; nur wer das Python-Skript direkt startet, braucht zusätzlich `pyserial` (in `requirements.txt` enthalten). Der Anschluss wird automatisch gefunden. Ohne Gerät bleibt der Abschnitt ausgeblendet.
 
 | Anzeige | Bedeutung |
 |---------|-----------|
@@ -102,9 +102,9 @@ Der [Thermal Grizzly WireView Pro II](https://www.thermal-grizzly.com) sitzt zwi
 | Temp Fühler 1 / 2 | externe Fühler, nur wenn angeschlossen |
 | Warnung / Früher | gerade aktive und früher aufgetretene Fehlermeldungen des Geräts |
 
-**Keine Anzeige oder „Keine Verbindung zum Gerät“?** USB-Kabel prüfen und den Anschluss notfalls mit `wireview` in `CONFIG` fest vorgeben, zum Beispiel `COM3` (steht im Geräte-Manager).
+**Keine Anzeige oder „Keine Verbindung zum Gerät“?** USB-Kabel prüfen (das Gerät muss zusätzlich zum Grafikkartenstecker per USB-Datenkabel mit dem PC verbunden sein) und den Anschluss notfalls mit `wireview` in `CONFIG` fest vorgeben, zum Beispiel `COM3` (steht im Geräte-Manager).
 
-Das Panel ersetzt nicht die Schutzfunktionen des Geräts: Es zeigt nur an und schaltet nichts ab. Getestet mit dem WireView Pro II unter Windows 11. Die Noctua Edition wird ebenfalls erkannt, ist aber nicht getestet. Das Protokoll folgt dem [Python-Beispiel des Herstellers](https://github.com/ElmorLabs-ThermalGrizzly/WireViewPro2-Python).
+Das Panel ersetzt nicht die Schutzfunktionen des Geräts: Es zeigt nur an und schaltet nichts ab. Getestet mit dem WireView Pro II unter Windows 11. Die Noctua Edition, der WireView II und dessen Phanteks Edition werden ebenfalls unterstützt, sind aber nicht am Gerät getestet. Das Protokoll folgt dem [Python-Beispiel](https://github.com/ElmorLabs-ThermalGrizzly/WireViewPro2-Python) und der [Gerätebibliothek](https://github.com/ElmorLabs-ThermalGrizzly/WireViewDeviceLib) des Herstellers.
 
 ## macOS
 
